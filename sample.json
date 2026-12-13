@@ -1,0 +1,10 @@
+{
+  "appId": "T131",
+  "name": "Contract Harness",
+  "mode": "compare",
+  "expectedMinFindings": 1,
+  "input": {
+    "before": "{\n  \"endpoint\": \"POST /v1/payouts\",\n  \"expectedStatus\": 201,\n  \"requestSent\": [\n    \"accountId\",\n    \"amountCents\"\n  ],\n  \"responseRequired\": {\n    \"payoutId\": \"string\",\n    \"amountCents\": \"number\",\n    \"state\": \"enum:queued|settled|failed\"\n  }\n}",
+    "after": "{\n  \"endpoint\": \"POST /v1/payouts\",\n  \"status\": 200,\n  \"requestRequired\": [\n    \"accountId\",\n    \"amountCents\",\n    \"idempotencyKey\"\n  ],\n  \"responseFields\": {\n    \"id\": \"string\",\n    \"amountCents\": \"string\",\n    \"state\": \"enum:queued|settled\"\n  }\n}"
+  }
+}

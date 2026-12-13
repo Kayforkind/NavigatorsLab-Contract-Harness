@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contract Harness — Free In-Browser Tool · NavigatorsLab</title>
+  <meta name="description" content="Brokerless consumer-vs-provider JSON contract verifier for breaking renames &amp; enums. Free, MIT open-source, 100% in-browser with zero uploads. Live on navigatorslab.com/Contract-Harness and GitHub Pages.">
+  <meta property="og:title" content="Contract Harness — NavigatorsLab">
+  <meta property="og:description" content="Brokerless consumer-vs-provider JSON contract verifier for breaking renames &amp; enums">
+  <meta property="og:image" content="./og.png">
+  <meta property="og:url" content="https://navigatorslab.com/Contract-Harness">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="./og.png">
+  <meta name="theme-color" content="#fafafa">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #fafafa;
+      --card: #ffffff;
+      --ink: #0a0a0c;
+      --muted: #52525b;
+      --border: #18181b;
+      --accent: #2563eb;
+      --accent-ink: #ffffff;
+      --accent2: #e11d48;
+      --badge-bg: rgba(37,99,235,0.09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 480px at 90% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+        radial-gradient(700px 440px at 0% 100%, color-mix(in srgb, var(--accent2) 10%, transparent), transparent 60%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+    }
+    a { color: var(--accent); }
+    main { max-width: 1020px; margin: 0 auto; padding: 36px 22px 76px; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      padding-bottom: 18px; margin-bottom: 34px; border-bottom: 1px solid var(--border);
+      font-family: Consolas, monospace; font-size: 12px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 700; }
+    .mark {
+      padding: 5px 9px; border-radius: 6px; background: var(--accent); color: var(--accent-ink);
+      font-weight: 800; letter-spacing: 0.04em;
+    }
+    .top-links { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .top-links a { text-decoration: none; color: var(--muted); }
+    .top-links a:hover { color: var(--ink); }
+    .kicker {
+      display: inline-block; font-family: Consolas, monospace; font-size: 12px; font-weight: 700;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent);
+      background: var(--badge-bg); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 12px; font-size: clamp(32px, 5vw, 54px); line-height: 1.06; letter-spacing: -0.03em; }
+    .lede { font-size: 18px; color: var(--muted); max-width: 760px; margin: 0 0 22px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+    .badges span {
+      font-family: Consolas, monospace; font-size: 12px; padding: 4px 11px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border); color: var(--ink);
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 10px;
+      text-decoration: none; font-weight: 700; font-size: 15px; border: 1px solid var(--border);
+    }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .btn-secondary { background: var(--card); color: var(--ink); }
+    .btn-ghost { background: transparent; color: var(--ink); }
+    .vid-wrap {
+      width: 100%; aspect-ratio: 16 / 9; background: #05070d; border-radius: 14px;
+      overflow: hidden; border: 1px solid var(--border); margin: 22px 0 8px;
+    }
+    .vid-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; background: #05070d; }
+    .caption { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); text-align: center; margin: 0 0 32px; }
+    .shot { width: 100%; display: block; border-radius: 14px; border: 1px solid var(--border); margin: 18px 0 8px; }
+    h2 { font-size: 24px; margin: 42px 0 14px; letter-spacing: -0.02em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
+    }
+    .card small {
+      display: block; font-family: Consolas, monospace; font-size: 11px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px;
+    }
+    .card strong { display: block; margin-bottom: 6px; font-size: 15px; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .proof {
+      margin-top: 14px; padding: 12px 15px; border-radius: 10px;
+      background: var(--card); border: 1px solid var(--border);
+      font-family: Consolas, monospace; font-size: 12.5px; color: var(--accent); overflow-x: auto;
+    }
+    ol.steps { padding-left: 20px; margin: 0; display: grid; gap: 10px; }
+    ol.steps li { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 13px 16px; list-style-position: inside; }
+    ol.steps li strong { color: var(--ink); }
+    ol.steps li span { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+    .suite { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .suite a {
+      display: block; text-decoration: none; background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px; color: var(--ink);
+    }
+    .suite a:hover { border-color: var(--accent); }
+    .suite a small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+    footer {
+      margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+      font-size: 13px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <nav class="topbar" aria-label="Primary">
+      <a class="brand" href="https://navigatorslab.com/Contract-Harness"><span class="mark">T131</span><span>NavigatorsLab · Contract Harness</span></a>
+      <div class="top-links">
+        <a href="https://navigatorslab.com/Contract-Harness">navigatorslab.com/Contract-Harness</a>
+        <a href="./demo.html">Live Tool (Pages)</a>
+        <a href="https://github.com/Kayforkind/NavigatorsLab-Contract-Harness">GitHub Repo ↗</a>
+      </div>
+    </nav>
+
+    <span class="kicker">Swiss International Protocol Spec Studio (Pure Gallery White &amp; Klein Blue) · Audited 96/100</span>
+    <h1>Contract Harness</h1>
+    <p class="lede">Verifies consumer field/type/enum/status expectations directly against provider contracts locally without a hosted Pact broker.</p>
+
+    <div class="badges">
+      <span>MIT Open Source</span>
+      <span>100% In-Browser</span>
+      <span>Zero Uploads</span>
+      <span>Zero Dependencies</span>
+      <span>Strict CSP</span>
+      <span>Chromium E2E Verified</span>
+    </div>
+
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://navigatorslab.com/Contract-Harness">Open on navigatorslab.com ↗</a>
+      <a class="btn btn-secondary" href="./demo.html">Launch Live Tool Here →</a>
+      <a class="btn btn-ghost" href="https://github.com/Kayforkind/NavigatorsLab-Contract-Harness">View Source on GitHub</a>
+    </div>
+
+    <div class="vid-wrap">
+      <video src="./demo.mp4" poster="./poster.jpg" controls playsinline preload="metadata"></video>
+    </div>
+    <p class="caption">Live 1280×720 walkthrough of Contract Harness — recorded directly from the zero-dependency standalone build.</p>
+
+    <h2>Interactive UI Preview</h2>
+    <img class="shot" src="./shot.png" alt="Contract Harness live diagnostic interface">
+    <p class="caption">Runs identically on <a href="https://navigatorslab.com/tools/contractharness.html">navigatorslab.com</a>, <a href="./demo.html">GitHub Pages</a>, and offline via <code>npm start</code>.</p>
+
+    <h2>Input → Deterministic Engine → Verified Output</h2>
+    <div class="grid">
+      <div class="card"><small>1 · Raw Input</small><strong>consumer-payouts.json vs provider-payouts.json (POST /v1/payouts)</strong><p>Provider changes HTTP `201 -&gt; 200`, adds mandatory `idempotencyKey`, renames `payoutId -&gt; id`, mutates `amountCents` from `number -&gt; string`, and drops enum `failed`.</p></div>
+      <div class="card"><small>2 · Local Engine</small><strong>Zero-Dependency Deterministic Core</strong><p>Brokerless JSON contract engine evaluates HTTP status drift, required request keys, dropped response fields, wire type mutations, and enum narrowing deterministically.</p></div>
+      <div class="card"><small>3 · Verified Output</small><strong>Consumer ⟷ Provider Wire Bridge + Copyable PR Summary + JSON Receipt</strong><p>Case Gate: Blocked · 5 Breaking Diffs · Unreferenced provider field `Res.id` flagged for rename check.</p></div>
+    </div>
+    <div class="proof">GATE: BLOCKED | POST /v1/payouts | Req.idempotencyKey: BREAKING | Res.payoutId: MISSING | Res.amountCents: number-&gt;string</div>
+
+    <h2>Key Capabilities</h2>
+    <div class="grid">
+      <div class="card"><small>Module 01</small><strong>Brokerless JSON Contract Diff</strong><p>Paste or import the Consumer contract expectations JSON on the left.</p></div>
+      <div class="card"><small>Module 02</small><strong>Dropped Field &amp; Type Drift Guard</strong><p>Paste the Provider endpoint schema/payload contract JSON on the right.</p></div>
+      <div class="card"><small>Module 03</small><strong>Enum Narrowing Check</strong><p>Check every consumer-depended status code, response field type, required request key, and enum variant.</p></div>
+      <div class="card"><small>Module 04</small><strong>Compatibility Matrix</strong><p>Export the breaking-change contract receipt before deploying.</p></div>
+    </div>
+
+    <h2>How to Use</h2>
+    <ol class="steps">
+      <li><strong>Step 1: Paste Consumer &amp; Provider Contracts Side-by-Side</strong><span>Paste your Consumer expectations JSON (`C.01`) on the left and Provider live schema JSON (`P.02`) on the right, or click **Format JSON** / load a scenario preset.</span></li>
+      <li><strong>Step 2: Run Contract Harness &amp; Inspect the Wire Bridge</strong><span>Inspect the Endpoint Protocol header (`POST /v1/payouts`), diff-class counters (`Breaking`, `Type Break`, `Enum Narrowed`, `Drift`), and color-coded wire lanes showing exact dropped enum chips and unreferenced rename candidates.</span></li>
+      <li><strong>Step 3: Filter Breaking Paths &amp; Copy PR Comment</strong><span>Click **Breaking Only** to hide safe additive fields, expand any row for wire diagnostics, or click **Copy PR Summary** for a ready-to-paste Markdown table.</span></li>
+      <li><strong>Step 4: Export Contract Verification Receipt</strong><span>Click **Export JSON** to download `t131-receipt.json` documenting every checked path and compatibility gate.</span></li>
+    </ol>
+
+    <h2>More NavigatorsLab Dev &amp; QA Open-Source Tools</h2>
+    <div class="suite">
+      <a href="https://navigatorslab.com/Playwright-Trace-Forensics"><strong>🛰️ Playwright Trace Forensics</strong><small>Pinpoint pre-hydration dead clicks, brittle selectors &amp; 5xx trace waterfalls locally</small></a>
+      <a href="https://navigatorslab.com/A11y-Tree-Diff"><strong>♿ A11y Tree Diff</strong><small>Catch stripped accessible names, role demotions &amp; keyboard lockouts before deploy</small></a>
+      <a href="https://navigatorslab.com/Webhook-Idempotency"><strong>🔐 Webhook Idempotency</strong><small>Block double-billing retries, 300s timestamp skew breaches &amp; stale event overwrites</small></a>
+      <a href="https://navigatorslab.com/Migration-Rig"><strong>🏗️ Migration Rig</strong><small>Catch ACCESS EXCLUSIVE write locks, checksum drift &amp; broken DB rollbacks offline</small></a>
+      <a href="https://navigatorslab.com/Flake-Radar"><strong>📡 Flake Radar</strong><small>Expose retry-masked CI flakes, compute transition entropy &amp; enforce quarantine SLAs</small></a>
+      <a href="https://navigatorslab.com/tools/"><strong>🧭 Full NavigatorsLab Tools Hub</strong><small>Explore all free in-browser privacy, PDF, and developer utilities</small></a>
+    </div>
+
+    <footer>
+      <span>MIT License · Copyright © 2026 <a href="https://navigatorslab.com/">NavigatorsLab</a></span>
+      <span><a href="https://github.com/Kayforkind/NavigatorsLab-Contract-Harness">Source</a> · <a href="./demo.html">Run Demo</a> · <a href="https://navigatorslab.com/Contract-Harness">Live App</a></span>
+    </footer>
+  </main>
+</body>
+</html>
