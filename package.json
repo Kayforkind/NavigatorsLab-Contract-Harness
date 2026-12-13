@@ -1,35 +1,12 @@
 {
-  "name": "navigatorslab-contract-harness",
-  "version": "1.0.0",
-  "description": "Contract Harness — Brokerless consumer-vs-provider JSON contract verifier for breaking renames & enums. Free, MIT open-source, 100% in-browser.",
-  "homepage": "https://navigatorslab.com/Contract-Harness",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Kayforkind/NavigatorsLab-Contract-Harness.git"
-  },
-  "bugs": {
-    "url": "https://github.com/Kayforkind/NavigatorsLab-Contract-Harness/issues"
-  },
-  "license": "MIT",
-  "author": "NavigatorsLab <https://navigatorslab.com>",
-  "keywords": [
-    "contract-testing",
-    "api-testing",
-    "pact-alternative",
-    "json-schema",
-    "microservices",
-    "qa-tools",
-    "navigatorslab-tools",
-    "client-side",
-    "offline-first",
-    "zero-dependencies",
-    "mit-license"
-  ],
-  "main": "logic.js",
+  "name": "500-contract-harness",
+  "version": "3.0.0",
+  "private": true,
+  "description": "T131 Contract Harness - standalone local product",
+  "type": "commonjs",
   "scripts": {
     "start": "node server.cjs",
-    "test": "node --test test.cjs",
-    "check": "node --check logic.js && node --check assets/app.js && node --check server.cjs"
+    "test": "node --test test.cjs"
   },
   "engines": {
     "node": ">=20"

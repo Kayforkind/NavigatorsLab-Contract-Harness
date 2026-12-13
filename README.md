@@ -151,3 +151,8 @@ if (report.case.gate === 'Blocked') process.exit(1);
 | 📡 **Flake Radar** | Expose retry-masked CI flakes, compute transition entropy & enforce quarantine SLAs | [Open](https://navigatorslab.com/Flake-Radar) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Flake-Radar) |
 | 📖 **Contract Harness Guide** | Full 4-step workflow guide, specs & conceptual architecture | [Guide](https://navigatorslab.com/apps/contract-harness/) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Contract-Harness) |
 | 🧭 **All 29 NavigatorsLab Tools** | Explore all Dev & QA sandboxes, privacy utilities & studios | [Catalog](https://navigatorslab.com/#catalog) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Tools) |
+
+## What's New in v3.5.0
+
+- Native zero-dep OpenAPI 3.0/3.1 `.yaml`/`.json` pair diffing (`$ref`/`allOf`), absorbed `T140` MSW/JSON mock fixture drift auditing, OASIS SARIF `2.1.0` export, and PR Markdown summary.
+- Compatible with local zero-dependency CLI (`--sarif`, `--md`) and MCP stdio server.

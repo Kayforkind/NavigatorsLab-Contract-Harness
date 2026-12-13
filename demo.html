@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="T131 Contract Harness — Swiss International Protocol Spec Studio for brokerless Consumer-Provider JSON contract verification.">
+  <meta name="description" content="T131 Contract Harness — Swiss International Protocol Spec Studio for brokerless OpenAPI 3.0/3.1 YAML/JSON contract diffing, T140 mock drift auditing, and SARIF 2.1.0 export.">
   <title>T131 · Contract Harness</title>
   <link rel="stylesheet" href="./assets/styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="https://navigatorslab.com/Contract-Harness" aria-label="Back to NavigatorsLab catalog">
+      <a class="brand" href="https://navigatorslab.com/Contract-Harness" aria-label="Back to 500 catalog">
         <span class="brand-id">T131</span>
         <span class="brand-copy">
           <strong>Contract Harness</strong>
-          <small>Protocol Spec Studio · NavigatorsLab</small>
+          <small>Protocol Spec Studio · 500</small>
         </span>
       </a>
       <div class="topmeta">
@@ -29,7 +29,7 @@
           <span class="local-dot" aria-hidden="true"></span>
           <span>100% LOCAL</span>
         </span>
-        <a class="all-link" href="https://navigatorslab.com/Contract-Harness"><span aria-hidden="true">←</span> NavigatorsLab ↗</a>
+        <a class="all-link" href="https://navigatorslab.com/Contract-Harness"><span aria-hidden="true">←</span> All apps</a>
       </div>
     </div>
   </header>
@@ -46,12 +46,12 @@
           <span>BROKERLESS CONSUMER-PROVIDER VERIFIER</span>
         </p>
         <h1>Contract Harness</h1>
-        <p class="lede">Verifies consumer field, wire-type, enum, and HTTP status expectations directly against provider contracts locally—zero hosted Pact broker, zero cloud tokens.</p>
+        <p class="lede">Verifies consumer JSON contracts, raw OpenAPI 3.0/3.1 YAML/JSON pairs, and drifted MSW/JSON test mocks locally—zero hosted Pact broker, zero cloud tokens.</p>
         <div class="cap-strip" aria-label="Core capabilities">
+          <span class="cap-pill">OpenAPI 3.1 YAML Diff</span>
           <span class="cap-pill">Brokerless JSON Diff</span>
-          <span class="cap-pill">Dropped Field Guard</span>
-          <span class="cap-pill">Wire Type Mutation</span>
-          <span class="cap-pill">Enum Narrowing Check</span>
+          <span class="cap-pill">T140 Mock Drift Audit</span>
+          <span class="cap-pill">SARIF 2.1.0 &amp; PR Markdown</span>
         </div>
       </div>
 
@@ -116,7 +116,7 @@
         <div class="hero-score-plate">
           <div class="score-meta">
             <span class="eyebrow-tight">SPECIFICATION INDEX</span>
-            <span class="score-sub">CLEANROOM V3.0 · DETERMINISTIC</span>
+            <span class="score-sub">CLEANROOM V3.5 · WAVE 1.5</span>
           </div>
           <div class="score-numeral" aria-label="Audited rating 96 out of 100">
             <strong>96</strong><small>/100</small>
@@ -128,8 +128,8 @@
     <section class="workbench" aria-labelledby="workbench-title">
       <div class="panel-head">
         <div class="panel-head-copy">
-          <p class="eyebrow">01 // DUAL CONTRACT SPECIFICATION EDITOR</p>
-          <h2 id="workbench-title">Consumer Contract JSON vs Provider Schema JSON</h2>
+          <p class="eyebrow">01 // CONTRACT &amp; MOCK DRIFT EDITOR</p>
+          <h2 id="workbench-title">Consumer / Baseline OpenAPI vs Provider / Candidate Spec</h2>
         </div>
         <div class="actions">
           <button class="button button-quiet" id="format-json" type="button">Format JSON</button>
@@ -139,6 +139,27 @@
       </div>
 
       <div class="preset-bar" id="preset-bar" aria-label="Contract verification scenario presets"></div>
+
+      <div class="file-drop" id="file-drop" aria-label="Drop or load local OpenAPI YAML, contract JSON, or mock fixture files">
+        <div class="file-drop-copy">
+          <span class="file-drop-badge">DROP 1–3 FILES</span>
+          <span class="file-drop-hint">Baseline / Candidate OpenAPI (<code>.yaml</code>, <code>.yml</code>, <code>.json</code>) + optional MSW/JSON mock fixture</span>
+        </div>
+        <div class="file-drop-actions">
+          <label class="file-pick-btn">
+            <span>Load Baseline</span>
+            <input type="file" id="file-baseline" accept=".yaml,.yml,.json,application/json,text/yaml,application/x-yaml">
+          </label>
+          <label class="file-pick-btn">
+            <span>Load Candidate</span>
+            <input type="file" id="file-candidate" accept=".yaml,.yml,.json,application/json,text/yaml,application/x-yaml">
+          </label>
+          <label class="file-pick-btn file-pick-mock">
+            <span>Load Mock (.json)</span>
+            <input type="file" id="file-mock" accept=".json,application/json">
+          </label>
+        </div>
+      </div>
 
       <div id="fields" class="fields"></div>
 
@@ -172,10 +193,10 @@
       <article class="spec-cell spec-cell-wide">
         <p class="eyebrow">04 // VERIFICATION PROTOCOL</p>
         <ol class="steps">
-          <li>Paste Consumer contract expectations JSON on the left pane.</li>
-          <li>Paste Provider endpoint schema/payload JSON on the right pane.</li>
-          <li>Audit every status code, response type, required request key, and enum variant across the Wire Bridge.</li>
-          <li>Copy the PR diff summary or export the signed JSON receipt before deploy.</li>
+          <li>Paste or drop Consumer JSON / Baseline OpenAPI 3.0–3.1 YAML on the left pane.</li>
+          <li>Paste or drop Provider JSON / Candidate OpenAPI YAML on the right, plus an optional MSW/JSON mock fixture.</li>
+          <li>Audit every endpoint, status code, response type, required request key/param, enum variant, and drifted mock across the Wire Bridge.</li>
+          <li>Export OASIS SARIF 2.1.0, copy PR Markdown, or download the signed JSON receipt before deploy.</li>
         </ol>
       </article>
     </section>
@@ -183,9 +204,9 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <span>T131 · Contract Harness (v3.0)</span>
+      <span>T131 · Contract Harness (v3.5 · Wave 1.5)</span>
       <span>Standalone Cleanroom Verified · No Network · Zero Dependencies</span>
-      <a href="https://navigatorslab.com/Contract-Harness">NavigatorsLab Catalog</a>
+      <a href="https://navigatorslab.com/Contract-Harness">500 Catalog</a>
     </div>
   </footer>
 

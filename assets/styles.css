@@ -499,6 +499,119 @@ button {
   color: var(--surface);
 }
 
+/* Local File Drop & Multi-Artifact Loader (Wave 1.5) */
+.file-drop {
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.file-drop.is-dragover {
+  background: var(--blue-tint);
+  border-bottom-color: var(--blue);
+}
+
+.file-drop-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.file-drop-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  background: var(--ink);
+  color: var(--surface);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  flex: 0 0 auto;
+}
+
+.file-drop-hint {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.file-drop-hint code {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 10.5px;
+}
+
+.file-drop-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.file-pick-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.file-pick-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.file-pick-btn:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.file-pick-btn input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  opacity: 0;
+}
+
+.file-pick-mock {
+  border-color: var(--blue-border);
+  background: var(--blue-tint);
+  color: var(--blue-dark);
+}
+
+.file-pick-mock:hover {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--surface);
+}
+
 /* Dual side-by-side editor */
 .fields {
   display: grid;
@@ -512,10 +625,83 @@ button {
   min-width: 0;
   padding: 18px 24px 20px;
   background: var(--surface);
+  transition: background 0.14s ease;
 }
 
-.field:first-child {
+.field-before {
   border-right: 1px solid var(--line);
+}
+
+.field.is-drop-target {
+  background: var(--blue-tint);
+}
+
+.field-mock {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding: 12px 24px 16px;
+  background: var(--bg);
+}
+
+.field-mock.is-collapsed {
+  padding-bottom: 12px;
+}
+
+.field-mock .field-head {
+  margin-bottom: 0;
+}
+
+.field-mock:not(.is-collapsed) .field-head {
+  margin-bottom: 10px;
+}
+
+.field-mock.is-collapsed .mock-body {
+  display: none;
+}
+
+.field-mock textarea {
+  min-height: 144px;
+  background: var(--surface);
+}
+
+.field-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pane-index-mock {
+  background: #4f46e5;
+}
+
+.mock-toggle-btn {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.mock-toggle-btn:hover {
+  border-color: var(--line-strong);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.copy-buffer-offscreen {
+  position: fixed;
+  opacity: 0;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
 }
 
 .field-head {
@@ -1219,6 +1405,14 @@ textarea:focus {
   background: var(--muted);
 }
 
+.scope-tag-mock {
+  background: #4f46e5;
+}
+
+.scope-tag-api {
+  background: var(--ink);
+}
+
 .wire-path {
   font-weight: 700;
   color: var(--ink);
@@ -1661,6 +1855,40 @@ textarea:focus {
   color: var(--faint);
 }
 
+.finding-meta-row {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.finding-meta-row small {
+  margin-top: 0;
+}
+
+.finding-rule-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.finding-fix {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  background: var(--bg);
+  border: 1px dashed var(--line);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
 .finding-empty {
   background: var(--mint-tint);
   padding: 22px 20px;
@@ -1828,7 +2056,7 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 
-  .field:first-child {
+  .field-before {
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -1916,8 +2144,16 @@ textarea:focus {
     padding: 10px 16px;
   }
 
+  .file-drop {
+    padding: 10px 16px;
+  }
+
   .field {
     padding: 14px 16px 16px;
+  }
+
+  .field-mock {
+    padding: 12px 16px;
   }
 
   textarea {

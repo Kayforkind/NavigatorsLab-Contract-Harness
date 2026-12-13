@@ -5,6 +5,10 @@
   const spec = Tool.SPEC;
 
   const presetBar = document.getElementById('preset-bar');
+  const fileDrop = document.getElementById('file-drop');
+  const fileBaselineInput = document.getElementById('file-baseline');
+  const fileCandidateInput = document.getElementById('file-candidate');
+  const fileMockInput = document.getElementById('file-mock');
   const fields = document.getElementById('fields');
   const output = document.getElementById('result');
   const status = document.getElementById('status');
@@ -19,6 +23,8 @@
   let activeBridgeFilter = 'all';
   let activePresetId = null;
   let selectedRowKey = null;
+  let mockDrawerOpen = false;
+  let loadedNames = { before: null, after: null, mockJson: null };
 
   function el(tag, cls, txt) {
     const node = document.createElement(tag);
@@ -55,9 +61,7 @@
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    ta.style.left = '-9999px';
+    ta.className = 'copy-buffer-offscreen';
     document.body.appendChild(ta);
     ta.select();
     try {
@@ -66,6 +70,19 @@
       // Clipboard copy best-effort in restricted environments.
     }
     ta.remove();
+  }
+
+  function readFileAsText(file) {
+    return new Promise((resolve, reject) => {
+      if (file && typeof file.text === 'function') {
+        file.text().then(resolve, reject);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Could not read file: ' + (file && file.name ? file.name : 'unknown')));
+      reader.readAsText(file);
+    });
   }
 
   function splitEndpoint(rawEndpoint) {
@@ -79,15 +96,26 @@
 
   function splitPathScope(checkStr) {
     const s = String(checkStr || '');
-    if (s.startsWith('Res.')) return { scope: 'RES', tagCls: 'scope-tag-res', path: s };
-    if (s.startsWith('Req.')) return { scope: 'REQ', tagCls: 'scope-tag-req', path: s };
+    if (s.startsWith('Mock ')) return { scope: 'MOCK', tagCls: 'scope-tag-mock', path: s.slice(5) };
+    if (s.startsWith('Res.') || s.includes(' Res.')) return { scope: 'RES', tagCls: 'scope-tag-res', path: s };
+    if (s.startsWith('Req.') || s.includes(' Req.')) return { scope: 'REQ', tagCls: 'scope-tag-req', path: s };
     if (s.toLowerCase().includes('status')) return { scope: 'HTTP', tagCls: 'scope-tag-http', path: s };
+    if (/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+/i.test(s)) return { scope: 'API', tagCls: 'scope-tag-api', path: s };
     return { scope: 'WIRE', tagCls: 'scope-tag-http', path: s };
   }
 
   function classifyVerdict(verdictRaw) {
     const v = String(verdictRaw || '');
-    if (v === 'TYPE BREAK') {
+    const upper = v.toUpperCase();
+    if (upper === 'MOCK DRIFT' || upper === 'PHANTOM KEY') {
+      return {
+        kind: 'mock-drift',
+        badgeText: '✕ MOCK DRIFT',
+        isBreaking: true,
+        tone: 'magenta'
+      };
+    }
+    if (upper === 'TYPE BREAK' || upper === 'TYPE DRIFT') {
       return {
         kind: 'type-break',
         badgeText: '✕ TYPE BREAK',
@@ -95,7 +123,7 @@
         tone: 'magenta'
       };
     }
-    if (v === 'BREAKING') {
+    if (upper === 'BREAKING') {
       return {
         kind: 'breaking',
         badgeText: '✕ BREAKING',
@@ -103,7 +131,7 @@
         tone: 'magenta'
       };
     }
-    if (v === 'ENUM NARROWED') {
+    if (upper === 'ENUM NARROWED') {
       return {
         kind: 'enum-narrowed',
         badgeText: '✕ ENUM NARROWED',
@@ -111,7 +139,7 @@
         tone: 'magenta'
       };
     }
-    if (v.toUpperCase().startsWith('DRIFT')) {
+    if (upper.startsWith('DRIFT')) {
       return {
         kind: 'drift',
         badgeText: '⚠ DRIFT',
@@ -133,7 +161,13 @@
     return str.slice(5).split('|').filter(Boolean);
   }
 
-  function inspectContracts(input) {
+  function inspectContracts(input, result) {
+    if (result && (Array.isArray(result.additiveFields) || Array.isArray(result.unreferencedFields))) {
+      return {
+        additiveFields: result.additiveFields || [],
+        unreferencedFields: result.unreferencedFields || []
+      };
+    }
     const info = { additiveFields: [], unreferencedFields: [] };
     if (!input || typeof input !== 'object') return info;
     try {
@@ -164,20 +198,26 @@
     const cons = String(row.consumer || '');
     const prov = String(row.provider || '');
 
+    if (meta.kind === 'mock-drift') {
+      if (cons === '(missing in mock)') {
+        return 'T140 Mock Drift: test mock fixture omits required candidate OpenAPI field `' + check + '` (' + prov + '). Update the mock fixture so tests exercise the real schema.';
+      }
+      return 'T140 Mock Drift: test mock fixture carries stale/invalid data for `' + check + '` (`' + cons + '` vs candidate `' + prov + '`). Sync mock fixture with the candidate schema.';
+    }
     if (meta.kind === 'type-break') {
-      return 'Breaking wire type mutation: consumer expects ' + check + ' as `' + cons + '`, while provider emits `' + prov + '`. Introduce a versioned field or keep dual-serialization.';
+      return 'Breaking wire type mutation: baseline/mock expects ' + check + ' as `' + cons + '`, while candidate emits `' + prov + '`. Introduce a versioned field or keep dual-serialization.';
     }
-    if (meta.kind === 'breaking' && prov === 'MISSING') {
-      return 'Consumer depends on `' + check + '` (' + cons + '), which was removed or renamed by provider. Restore an alias before deploying.';
+    if (meta.kind === 'breaking' && (prov === 'MISSING' || prov === 'REMOVED')) {
+      return 'Consumer/baseline depends on `' + check + '` (' + cons + '), which was removed or renamed in candidate. Restore an alias or deprecate before removing.';
     }
-    if (meta.kind === 'breaking' && cons === '(omitted)') {
-      return 'Provider made `' + check + '` mandatory on incoming payloads, breaking existing consumers that omit it. Make the field optional with a server default first.';
+    if (meta.kind === 'breaking' && (cons === '(omitted)' || cons === 'optional')) {
+      return 'Candidate made `' + check + '` mandatory on incoming requests, breaking existing consumers that omit it. Make the field/parameter optional with a server default first.';
     }
     if (meta.kind === 'enum-narrowed') {
       const cVars = parseEnumVariants(cons) || [];
       const pSet = new Set(parseEnumVariants(prov) || []);
       const dropped = cVars.filter((v) => !pSet.has(v));
-      return 'Provider narrowed `' + check + '` by removing variant(s): ' + (dropped.length ? dropped.join(', ') : 'unknown') + '. Consumers still handle those states.';
+      return 'Candidate narrowed `' + check + '` by removing variant(s): ' + (dropped.length ? dropped.join(', ') : 'unknown') + '. Consumers still handle those states.';
     }
     if (meta.kind === 'drift') {
       return 'HTTP status code drifted from `' + cons + '` to `' + prov + '`. Clients asserting strict status codes will treat valid responses as errors.';
@@ -194,7 +234,19 @@
     return 'Verified compatible wire signature for `' + check + '` (`' + cons + '`).';
   }
 
+  function currentSourceUri() {
+    if (loadedNames.after) return loadedNames.after;
+    if (loadedNames.before) return loadedNames.before;
+    if (lastResult && lastResult.sourceMeta && lastResult.sourceMeta.candidateUri) {
+      return lastResult.sourceMeta.candidateUri;
+    }
+    return 'contract-harness-input';
+  }
+
   function buildPrSummaryMarkdown(result, input) {
+    if (typeof Tool.toMarkdown === 'function') {
+      return Tool.toMarkdown(result, currentSourceUri());
+    }
     const epMetric = (result.metrics || []).find((m) => m.label === 'Endpoint');
     const ep = epMetric ? String(epMetric.value) : 'API Endpoint';
     const rows = result.domainRows || [];
@@ -206,16 +258,16 @@
       '- **Case Gate:** `' + result.case.gate + '` (' + result.case.id + ')',
       '- **Assertions Checked:** ' + rows.length + ' | **Breaking / Drift:** ' + breakingCount,
       '',
-      '| Contract Path | Consumer Expects | Provider Serves | Verdict |',
+      '| Contract Path | Baseline / Consumer | Candidate / Provider | Verdict |',
       '| --- | --- | --- | --- |'
     ];
     rows.forEach((r) => {
       lines.push('| `' + r.check + '` | `' + r.consumer + '` | `' + r.provider + '` | **' + r.verdict + '** |');
     });
-    const extra = inspectContracts(input);
+    const extra = inspectContracts(input, result);
     if (extra.additiveFields.length) {
       lines.push('');
-      lines.push('Additive non-breaking fields: ' + extra.additiveFields.map((a) => '`Res.' + a.field + ': ' + a.type + '`').join(', '));
+      lines.push('Additive non-breaking fields: ' + extra.additiveFields.map((a) => '`' + a.field + ': ' + a.type + '`').join(', '));
     }
     lines.push('');
     lines.push('_Verified locally with T131 Contract Harness (zero broker, zero network)._');
@@ -227,10 +279,65 @@
     if (!pill) return;
     const trimmed = String(rawText || '').trim();
     if (!trimmed) {
-      pill.textContent = 'EMPTY';
+      pill.textContent = key === 'mockJson' ? 'EMPTY · OPTIONAL' : 'EMPTY';
       pill.dataset.state = 'idle';
       return;
     }
+
+    if (key === 'mockJson') {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (!parsed || typeof parsed !== 'object') {
+          pill.textContent = 'NEED JSON OBJ';
+          pill.dataset.state = 'bad';
+          return;
+        }
+        const target = parsed.body && typeof parsed.body === 'object' ? parsed.body : parsed;
+        const count = Array.isArray(target) ? target.length : Object.keys(target).length;
+        pill.textContent = 'MOCK JSON OK · ' + count + (Array.isArray(target) ? ' ITEMS' : ' KEYS');
+        pill.dataset.state = 'ok';
+      } catch (_) {
+        pill.textContent = 'SYNTAX ERR';
+        pill.dataset.state = 'bad';
+      }
+      return;
+    }
+
+    if (typeof Tool.parseExternalFormat === 'function') {
+      try {
+        const ext = Tool.parseExternalFormat(trimmed, loadedNames[key] || undefined);
+        if (ext.kind === 'openapi') {
+          const ver = String(ext.openapiVersion || '3.x').slice(0, 5);
+          const fmt = ext.format === 'openapi-json' ? 'JSON' : 'YAML';
+          pill.textContent = 'OPENAPI ' + ver + ' ' + fmt + ' · ' + (ext.operationCount || 0) + ' OPS';
+          pill.dataset.state = 'ok';
+          return;
+        }
+        if (ext.kind === 'legacy-contract') {
+          const doc = ext.doc || {};
+          const fieldMap = key === 'before' ? doc.responseRequired : doc.responseFields;
+          const count = fieldMap && typeof fieldMap === 'object' ? Object.keys(fieldMap).length : Object.keys(doc).length;
+          pill.textContent = 'JSON OK · ' + count + (fieldMap ? ' RES' : ' KEYS');
+          pill.dataset.state = 'ok';
+          return;
+        }
+        if (ext.kind === 'mock-fixture') {
+          const doc = ext.doc || {};
+          const count = Array.isArray(doc) ? doc.length : Object.keys(doc).length;
+          pill.textContent = 'MOCK JSON · ' + count + ' KEYS';
+          pill.dataset.state = 'ok';
+          return;
+        }
+        pill.textContent = ext.format.toUpperCase();
+        pill.dataset.state = 'ok';
+        return;
+      } catch (_) {
+        pill.textContent = 'SYNTAX ERR';
+        pill.dataset.state = 'bad';
+        return;
+      }
+    }
+
     try {
       const parsed = JSON.parse(trimmed);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -238,9 +345,7 @@
         pill.dataset.state = 'bad';
         return;
       }
-      const fieldMap = key === 'before' ? parsed.responseRequired : parsed.responseFields;
-      const count = fieldMap && typeof fieldMap === 'object' ? Object.keys(fieldMap).length : Object.keys(parsed).length;
-      pill.textContent = 'JSON OK · ' + count + (fieldMap ? ' RES' : ' KEYS');
+      pill.textContent = 'JSON OK · ' + Object.keys(parsed).length + ' KEYS';
       pill.dataset.state = 'ok';
     } catch (_) {
       pill.textContent = 'SYNTAX ERR';
@@ -264,6 +369,7 @@
       btn.type = 'button';
       btn.setAttribute('data-preset', id);
       btn.addEventListener('click', () => {
+        loadedNames = { before: null, after: null, mockJson: null };
         applyInputData(preset.input, id);
         setStatus('Loaded scenario: ' + preset.label, 'neutral');
         execute();
@@ -273,11 +379,46 @@
     syncPresetChips();
   }
 
+  function wirePaneDrop(wrap, key) {
+    wrap.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      wrap.classList.add('is-drop-target');
+    });
+    wrap.addEventListener('dragleave', () => {
+      wrap.classList.remove('is-drop-target');
+    });
+    wrap.addEventListener('drop', (e) => {
+      e.preventDefault();
+      wrap.classList.remove('is-drop-target');
+      const droppedFiles = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+      if (!droppedFiles.length) return;
+      if (droppedFiles.length > 1) {
+        handleMultiFileDrop(droppedFiles);
+        return;
+      }
+      loadSingleFileIntoSlot(droppedFiles[0], key);
+    });
+  }
+
+  function setMockDrawerState(open) {
+    mockDrawerOpen = Boolean(open);
+    const mockField = fields.querySelector('.field-mock');
+    if (!mockField) return;
+    mockField.classList.toggle('is-collapsed', !mockDrawerOpen);
+    const toggleBtn = mockField.querySelector('[data-mock-toggle]');
+    if (toggleBtn) {
+      toggleBtn.textContent = mockDrawerOpen ? 'Hide Mock' : '+ Add Mock Fixture';
+      toggleBtn.setAttribute('aria-expanded', mockDrawerOpen ? 'true' : 'false');
+    }
+  }
+
   function applyInputData(data, presetId) {
     activePresetId = presetId || null;
+    const hasMock = Boolean(data && data.mockJson != null && String(data.mockJson).trim());
+    mockDrawerOpen = hasMock;
     fields.replaceChildren();
 
-    const labels = spec.compareLabels || ['Consumer Expectations (JSON)', 'Provider Live Contract / Schema (JSON)'];
+    const labels = spec.compareLabels || ['Consumer / Baseline OpenAPI (YAML or JSON)', 'Provider / Candidate OpenAPI (YAML or JSON)'];
     const configs = [
       { key: 'before', idx: 'C·01', idxCls: 'pane-index pane-index-consumer', label: labels[0] },
       { key: 'after', idx: 'P·02', idxCls: 'pane-index', label: labels[1] }
@@ -310,9 +451,52 @@
       });
 
       wrap.append(head, area);
+      wirePaneDrop(wrap, cfg.key);
       fields.appendChild(wrap);
       updatePaneBadge(cfg.key, area.value);
     });
+
+    // Absorbed T140 Mock Auditor Drawer (M·03)
+    const mockWrap = el('div', 'field field-mock' + (mockDrawerOpen ? '' : ' is-collapsed'));
+    const mockHead = el('div', 'field-head');
+    const mockHeadLeft = el('div', 'field-head-left');
+    const mockIdx = el('span', 'pane-index pane-index-mock', 'M·03');
+    const mockLbl = el('label', 'field-label', 'Optional Test Mock Fixture (JSON · T140 Auditor)');
+    mockLbl.htmlFor = 'field-mockJson';
+    mockHeadLeft.append(mockIdx, mockLbl);
+
+    const mockHeadRight = el('div', 'field-head-right');
+    const mockPill = el('span', 'json-pill', 'EMPTY · OPTIONAL');
+    mockPill.setAttribute('data-json-pill', 'mockJson');
+    const mockToggle = el('button', 'mock-toggle-btn', mockDrawerOpen ? 'Hide Mock' : '+ Add Mock Fixture');
+    mockToggle.type = 'button';
+    mockToggle.setAttribute('data-mock-toggle', '1');
+    mockToggle.setAttribute('aria-expanded', mockDrawerOpen ? 'true' : 'false');
+    mockToggle.addEventListener('click', () => {
+      setMockDrawerState(!mockDrawerOpen);
+    });
+    mockHeadRight.append(mockPill, mockToggle);
+    mockHead.append(mockHeadLeft, mockHeadRight);
+
+    const mockBody = el('div', 'mock-body');
+    const mockArea = document.createElement('textarea');
+    mockArea.id = 'field-mockJson';
+    mockArea.dataset.key = 'mockJson';
+    mockArea.rows = 7;
+    mockArea.spellcheck = false;
+    mockArea.placeholder = '{"endpoint": "POST /v1/payouts", "status": 201, "body": { ... }}  or raw response JSON';
+    mockArea.value = data && data.mockJson != null ? String(data.mockJson) : '';
+    mockArea.addEventListener('input', () => {
+      activePresetId = null;
+      syncPresetChips();
+      updatePaneBadge('mockJson', mockArea.value);
+    });
+
+    mockBody.appendChild(mockArea);
+    mockWrap.append(mockHead, mockBody);
+    wirePaneDrop(mockWrap, 'mockJson');
+    fields.appendChild(mockWrap);
+    updatePaneBadge('mockJson', mockArea.value);
 
     syncPresetChips();
   }
@@ -320,10 +504,141 @@
   function collectInput() {
     const beforeEl = fields.querySelector('[data-key="before"]');
     const afterEl = fields.querySelector('[data-key="after"]');
-    return {
+    const mockEl = fields.querySelector('[data-key="mockJson"]');
+    const payload = {
       before: beforeEl ? beforeEl.value : '',
       after: afterEl ? afterEl.value : ''
     };
+    const mockVal = mockEl ? mockEl.value : '';
+    if (mockVal && mockVal.trim()) {
+      payload.mockJson = mockVal;
+    }
+    return payload;
+  }
+
+  function setSlotText(key, text, filename) {
+    const area = fields.querySelector('[data-key="' + key + '"]');
+    if (!area) return;
+    area.value = String(text || '');
+    loadedNames[key] = filename || null;
+    activePresetId = null;
+    syncPresetChips();
+    if (key === 'mockJson' && area.value.trim()) {
+      setMockDrawerState(true);
+    }
+    updatePaneBadge(key, area.value);
+  }
+
+  function loadSingleFileIntoSlot(file, slotKey) {
+    if (!file) return;
+    readFileAsText(file).then((text) => {
+      if (slotKey === 'before' && typeof Tool.parseExternalFormat === 'function') {
+        try {
+          const ext = Tool.parseExternalFormat(text, file.name);
+          if (ext.kind === 'sample-envelope' || ext.kind === 'contract-pair' || ext.kind === 'openapi-pair') {
+            const pair = ext.input || {};
+            const beforeVal = pair.baselineYaml || pair.baseline || pair.before || '';
+            const afterVal = pair.candidateYaml || pair.candidate || pair.after || '';
+            const mockVal = pair.mockJson || pair.mocks || '';
+            setSlotText('before', beforeVal, file.name);
+            setSlotText('after', afterVal, file.name);
+            if (mockVal) setSlotText('mockJson', mockVal, file.name);
+            setStatus('Loaded multi-document bundle from ' + file.name + '.', 'good');
+            execute();
+            return;
+          }
+        } catch (_) {
+          // Fall through to placing raw text in the chosen slot for validation feedback.
+        }
+      }
+      setSlotText(slotKey, text, file.name);
+      const slotLabel = slotKey === 'before' ? 'Baseline / Consumer' : slotKey === 'after' ? 'Candidate / Provider' : 'Mock Fixture';
+      setStatus('Loaded ' + file.name + ' into ' + slotLabel + ' pane.', 'good');
+      const cur = collectInput();
+      if (cur.before.trim() && cur.after.trim()) {
+        execute();
+      }
+    }).catch((err) => {
+      setStatus(err.message || 'Failed to read local file.', 'bad');
+    });
+  }
+
+  function handleMultiFileDrop(fileList) {
+    const picked = Array.from(fileList || []).slice(0, 3);
+    if (!picked.length) return;
+    Promise.all(picked.map((f) => readFileAsText(f).then((text) => ({ name: f.name, text })))).then((items) => {
+      if (items.length === 1) {
+        const item = items[0];
+        let kind = 'unknown';
+        try {
+          const ext = Tool.parseExternalFormat(item.text, item.name);
+          kind = ext.kind;
+          if (ext.kind === 'sample-envelope' || ext.kind === 'contract-pair' || ext.kind === 'openapi-pair') {
+            const pair = ext.input || {};
+            setSlotText('before', pair.baselineYaml || pair.baseline || pair.before || '', item.name);
+            setSlotText('after', pair.candidateYaml || pair.candidate || pair.after || '', item.name);
+            if (pair.mockJson || pair.mocks) setSlotText('mockJson', pair.mockJson || pair.mocks, item.name);
+            setStatus('Loaded bundle from ' + item.name + '.', 'good');
+            execute();
+            return;
+          }
+        } catch (_) {
+          // Route by extension fallback
+        }
+        if (kind === 'mock-fixture' || /mock|fixture/i.test(item.name)) {
+          setSlotText('mockJson', item.text, item.name);
+          setStatus('Loaded mock fixture ' + item.name + ' into M·03.', 'good');
+        } else {
+          const cur = collectInput();
+          const targetSlot = !cur.before.trim() ? 'before' : 'after';
+          setSlotText(targetSlot, item.text, item.name);
+          setStatus('Loaded ' + item.name + ' into ' + (targetSlot === 'before' ? 'Baseline' : 'Candidate') + '.', 'good');
+        }
+        const curAfter = collectInput();
+        if (curAfter.before.trim() && curAfter.after.trim()) execute();
+        return;
+      }
+
+      const classified = items.map((it) => {
+        let kind = 'unknown';
+        try { kind = Tool.parseExternalFormat(it.text, it.name).kind; } catch (_) { kind = 'unknown'; }
+        return Object.assign({}, it, { kind });
+      });
+
+      if (items.length === 2) {
+        const openApis = classified.filter((c) => c.kind === 'openapi');
+        const others = classified.filter((c) => c.kind !== 'openapi');
+        if (openApis.length === 1 && others.length === 1) {
+          setSlotText('before', openApis[0].text, openApis[0].name);
+          setSlotText('after', others[0].text, others[0].name);
+          setStatus('Loaded OpenAPI spec (' + openApis[0].name + ') + Mock fixture (' + others[0].name + ').', 'good');
+        } else {
+          setSlotText('before', items[0].text, items[0].name);
+          setSlotText('after', items[1].text, items[1].name);
+          setStatus('Loaded pair: ' + items[0].name + ' vs ' + items[1].name + '.', 'good');
+        }
+        execute();
+        return;
+      }
+
+      // 3 files dropped: route 2 OpenAPI specs to before/after + mock to mockJson
+      const openApis = classified.filter((c) => c.kind === 'openapi');
+      const mocks = classified.filter((c) => c.kind !== 'openapi');
+      if (openApis.length >= 2 && mocks.length >= 1) {
+        setSlotText('before', openApis[0].text, openApis[0].name);
+        setSlotText('after', openApis[1].text, openApis[1].name);
+        setSlotText('mockJson', mocks[0].text, mocks[0].name);
+        setStatus('Loaded OpenAPI pair + mock fixture (' + openApis[0].name + ', ' + openApis[1].name + ', ' + mocks[0].name + ').', 'good');
+      } else {
+        setSlotText('before', items[0].text, items[0].name);
+        setSlotText('after', items[1].text, items[1].name);
+        setSlotText('mockJson', items[2].text, items[2].name);
+        setStatus('Loaded 3 local files into Baseline, Candidate, and Mock panes.', 'good');
+      }
+      execute();
+    }).catch((err) => {
+      setStatus(err.message || 'Could not read dropped files.', 'bad');
+    });
   }
 
   function renderEmptyState(title, message) {
@@ -361,11 +676,11 @@
     const epMetric = (result.metrics || []).find((m) => m.label === 'Endpoint');
     const epInfo = splitEndpoint(epMetric ? epMetric.value : 'API Endpoint');
 
-    // Count classes
     const counts = {
       breaking: 0,
       typeBreak: 0,
       enumNarrowed: 0,
+      mockDrift: 0,
       drift: 0,
       compatible: 0
     };
@@ -374,11 +689,12 @@
       if (m.kind === 'breaking') counts.breaking++;
       else if (m.kind === 'type-break') counts.typeBreak++;
       else if (m.kind === 'enum-narrowed') counts.enumNarrowed++;
+      else if (m.kind === 'mock-drift') counts.mockDrift++;
       else if (m.kind === 'drift') counts.drift++;
       else counts.compatible++;
     });
 
-    const totalBreaking = counts.breaking + counts.typeBreak + counts.enumNarrowed + counts.drift;
+    const totalBreaking = counts.breaking + counts.typeBreak + counts.enumNarrowed + counts.mockDrift + counts.drift;
     const isBreakingContract = totalBreaking > 0 || result.case.gate !== 'Ready';
 
     // 1. Endpoint Protocol Header Strip
@@ -386,10 +702,18 @@
     const mastTop = el('div', 'masthead-top');
 
     const epGroup = el('div', 'endpoint-group');
-    epGroup.appendChild(el('span', 'http-method', epInfo.method));
+    const methodBadgeText = result.openapiVersion && epInfo.method === 'SPEC'
+      ? ('OAS ' + String(result.openapiVersion).slice(0, 3))
+      : epInfo.method;
+    epGroup.appendChild(el('span', 'http-method', methodBadgeText));
     const epText = el('div', 'endpoint-text');
+    const caption = result.engineMode === 'openapi-diff'
+      ? ('Audited OpenAPI ' + (result.openapiVersion || '3.x') + ' Wire Surface' + (result.mockAudit ? ' + T140 Mock Auditor' : ''))
+      : result.engineMode === 'openapi-mock-audit'
+        ? ('Audited T140 Test Mock vs OpenAPI ' + (result.openapiVersion || '3.x'))
+        : 'Audited Protocol Endpoint';
     epText.append(
-      el('span', 'endpoint-caption', 'Audited Protocol Endpoint'),
+      el('span', 'endpoint-caption', caption),
       el('span', 'endpoint-route', epInfo.route)
     );
     epGroup.appendChild(epText);
@@ -411,10 +735,15 @@
     const classSpecs = [
       { label: 'Breaking', count: counts.breaking, tone: 'is-magenta' },
       { label: 'Type Break', count: counts.typeBreak, tone: 'is-magenta' },
-      { label: 'Enum Narrowed', count: counts.enumNarrowed, tone: 'is-magenta' },
+      { label: 'Enum Narrowed', count: counts.enumNarrowed, tone: 'is-magenta' }
+    ];
+    if (counts.mockDrift > 0 || result.mockAudit) {
+      classSpecs.push({ label: 'Mock Drift', count: counts.mockDrift, tone: 'is-magenta' });
+    }
+    classSpecs.push(
       { label: 'Drift', count: counts.drift, tone: 'is-amber' },
       { label: 'Compatible', count: counts.compatible, tone: 'is-mint' }
-    ];
+    );
 
     classSpecs.forEach((cs) => {
       const pill = el('span', 'class-pill' + (cs.count > 0 ? ' ' + cs.tone : ''));
@@ -467,18 +796,18 @@
     toolbar.append(filterGroup, copyBtn);
     panel.appendChild(toolbar);
 
-    // Filtered rows for both bridge and matrix
     const visibleRows = activeBridgeFilter === 'breaking'
       ? allRows.filter((r) => classifyVerdict(r.verdict).isBreaking)
       : allRows;
 
-    // 3. Interactive Consumer <-> Provider Wire-Schema Diff Bridge
+    // 3. Interactive Wire-Schema Diff Bridge
     const bridge = el('div', 'wire-bridge');
     const wireHead = el('div', 'wire-head');
+    const isOpenApi = result.engineMode === 'openapi-diff' || result.engineMode === 'openapi-mock-audit';
     wireHead.append(
-      el('div', 'wire-head-cell', '01 · Consumer Expects'),
-      el('div', 'wire-head-cell wire-head-mid', 'Consumer ⟷ Provider Bridge'),
-      el('div', 'wire-head-cell', '02 · Provider Serves')
+      el('div', 'wire-head-cell', isOpenApi ? '01 · Baseline / Mock' : '01 · Consumer Expects'),
+      el('div', 'wire-head-cell wire-head-mid', isOpenApi ? 'OpenAPI ⟷ Wire & Mock Bridge' : 'Consumer ⟷ Provider Bridge'),
+      el('div', 'wire-head-cell', isOpenApi ? '02 · Candidate OpenAPI' : '02 · Provider Serves')
     );
     bridge.appendChild(wireHead);
 
@@ -486,7 +815,7 @@
     if (!visibleRows.length) {
       wireRows.appendChild(el('div', 'wire-empty',
         activeBridgeFilter === 'breaking'
-          ? '✓ Zero breaking diffs — all evaluated consumer paths are backward-compatible.'
+          ? '✓ Zero breaking diffs or mock drifts — all evaluated paths are backward-compatible.'
           : 'No wire assertions produced for this contract pair.'
       ));
     } else {
@@ -503,9 +832,8 @@
         rowBtn.type = 'button';
         rowBtn.setAttribute('aria-expanded', isSelected ? 'true' : 'false');
 
-        // Left: Consumer Expects
         const left = el('div', 'wire-side wire-consumer');
-        left.appendChild(el('span', 'wire-side-label', '01 · Consumer Expects'));
+        left.appendChild(el('span', 'wire-side-label', isOpenApi ? '01 · Baseline / Mock' : '01 · Consumer Expects'));
         const leftPill = el('div', 'wire-pill');
         leftPill.append(
           el('span', 'scope-tag ' + scope.tagCls, scope.scope),
@@ -521,7 +849,6 @@
           left.appendChild(buildEnumChipRow(cEnum, pEnum ? new Set(pEnum) : null, 'consumer'));
         }
 
-        // Center: Visual Connector Bridge
         const mid = el('div', 'wire-connector');
         mid.dataset.tone = meta.tone;
         const track = el('div', 'wire-track');
@@ -535,13 +862,12 @@
         track.append(lineL, badge, lineR, arrow);
         mid.appendChild(track);
 
-        // Right: Provider Serves
         const right = el('div', 'wire-side wire-provider');
-        right.appendChild(el('span', 'wire-side-label', '02 · Provider Serves'));
+        right.appendChild(el('span', 'wire-side-label', isOpenApi ? '02 · Candidate OpenAPI' : '02 · Provider Serves'));
         const rightPill = el('div', 'wire-pill tone-' + meta.tone);
         const provStr = String(row.provider);
         let provValCls = 'wire-val';
-        if (provStr === 'MISSING' || meta.tone === 'magenta') provValCls = 'wire-val-missing';
+        if (provStr === 'MISSING' || provStr === 'REMOVED' || provStr === 'PHANTOM' || meta.tone === 'magenta') provValCls = 'wire-val-missing';
         else if (meta.tone === 'amber') provValCls = 'wire-val-amber';
         else if (meta.tone === 'mint') provValCls = 'wire-val-ok';
 
@@ -574,20 +900,19 @@
     }
     bridge.appendChild(wireRows);
 
-    // Optional additive / unreferenced provider fields notice
-    const contractExtra = inspectContracts(input);
+    const contractExtra = inspectContracts(input, result);
     if (contractExtra.additiveFields.length) {
       const strip = el('div', 'additive-strip');
       strip.appendChild(el('strong', '', '+' + contractExtra.additiveFields.length + ' Additive Provider Field(s) (Non-Breaking):'));
-      contractExtra.additiveFields.forEach((a) => {
-        strip.appendChild(el('span', 'additive-chip', 'Res.' + a.field + ' : ' + a.type));
+      contractExtra.additiveFields.slice(0, 12).forEach((a) => {
+        strip.appendChild(el('span', 'additive-chip', a.field + ' : ' + a.type));
       });
       bridge.appendChild(strip);
     } else if (contractExtra.unreferencedFields.length) {
       const strip = el('div', 'additive-strip is-note');
-      strip.appendChild(el('strong', '', 'Unreferenced Provider Field(s) (Check for Rename):'));
-      contractExtra.unreferencedFields.forEach((u) => {
-        strip.appendChild(el('span', 'cap-pill', 'Res.' + u.field + ' : ' + u.type));
+      strip.appendChild(el('strong', '', 'Unreferenced Candidate Field(s) (Check for Rename):'));
+      contractExtra.unreferencedFields.slice(0, 12).forEach((u) => {
+        strip.appendChild(el('span', 'cap-pill', u.field + ' : ' + u.type));
       });
       bridge.appendChild(strip);
     }
@@ -683,7 +1008,7 @@
       empty.append(
         el('strong', '', 'Zero findings in this view.'),
         el('p', '', activeSeverity === 'all'
-          ? 'All consumer expectations verified backward-compatible against provider contract.'
+          ? 'All contract paths and test mock fixtures verified backward-compatible.'
           : 'No ' + activeSeverity.toUpperCase() + ' findings detected in this run.')
       );
       wrap.appendChild(empty);
@@ -696,7 +1021,16 @@
           el('h3', '', item.title)
         );
         card.append(fh, el('p', '', item.detail));
-        if (item.meta) card.appendChild(el('small', '', item.meta));
+        if (item.fixPatch) {
+          card.appendChild(el('div', 'finding-fix', 'Fix: ' + item.fixPatch));
+        }
+        if (item.ruleId || item.meta || item.uri) {
+          const metaRow = el('div', 'finding-meta-row');
+          if (item.ruleId) metaRow.appendChild(el('span', 'finding-rule-tag', item.ruleId));
+          if (item.uri) metaRow.appendChild(el('small', '', item.uri + ':' + (item.startLine || 1)));
+          if (item.meta) metaRow.appendChild(el('small', '', item.meta));
+          card.appendChild(metaRow);
+        }
         wrap.appendChild(card);
       });
     }
@@ -728,6 +1062,38 @@
     head.appendChild(left);
 
     const btnWrap = el('div', 'actions');
+
+    const mdBtn = el('button', 'button button-quiet', 'Copy PR Markdown');
+    mdBtn.type = 'button';
+    mdBtn.setAttribute('data-copy-markdown', '1');
+    mdBtn.addEventListener('click', () => {
+      const md = buildPrSummaryMarkdown(lastResult, lastInput);
+      copyToClipboard(md).then(() => {
+        mdBtn.textContent = '✓ Copied PR Markdown';
+        setStatus('Copied PR Markdown verification report to clipboard.', 'good');
+        setTimeout(() => {
+          mdBtn.textContent = 'Copy PR Markdown';
+        }, 2000);
+      });
+    });
+    btnWrap.appendChild(mdBtn);
+
+    const sarifBtn = el('button', 'button button-quiet', 'Export SARIF 2.1.0 ↓');
+    sarifBtn.type = 'button';
+    sarifBtn.setAttribute('data-export-sarif', '1');
+    sarifBtn.addEventListener('click', () => {
+      const sarifObj = typeof Tool.toSarif === 'function'
+        ? Tool.toSarif(lastResult, currentSourceUri())
+        : { version: '2.1.0', runs: [] };
+      downloadBlob(
+        spec.id.toLowerCase() + '-' + spec.slug + '.sarif.json',
+        JSON.stringify(sarifObj, null, 2),
+        'application/sarif+json'
+      );
+      setStatus('Exported OASIS SARIF 2.1.0 report (' + spec.id.toLowerCase() + '-' + spec.slug + '.sarif.json).', 'good');
+    });
+    btnWrap.appendChild(sarifBtn);
+
     const jsonBtn = el('button', 'button button-quiet', 'Export JSON ↓');
     jsonBtn.type = 'button';
     jsonBtn.setAttribute('data-export-json', '1');
@@ -741,6 +1107,7 @@
             id: spec.id,
             name: spec.name,
             mode: spec.mode,
+            version: Tool.version || '3.5.0',
             auditedScore: spec.score
           },
           input: lastInput,
@@ -807,7 +1174,12 @@
   function execute() {
     try {
       const input = collectInput();
-      const result = Tool.run(input);
+      const uris = {
+        baselineUri: loadedNames.before || undefined,
+        candidateUri: loadedNames.after || undefined,
+        mockUri: loadedNames.mockJson || undefined
+      };
+      const result = Tool.run(input, uris);
       activeSeverity = 'all';
       activeBridgeFilter = 'all';
       selectedRowKey = null;
@@ -824,7 +1196,53 @@
     }
   }
 
+  // Wire File Drop Bar & Individual File Pickers
+  if (fileDrop) {
+    fileDrop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      fileDrop.classList.add('is-dragover');
+    });
+    fileDrop.addEventListener('dragleave', () => {
+      fileDrop.classList.remove('is-dragover');
+    });
+    fileDrop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      fileDrop.classList.remove('is-dragover');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleMultiFileDrop(e.dataTransfer.files);
+      }
+    });
+  }
+
+  if (fileBaselineInput) {
+    fileBaselineInput.addEventListener('change', () => {
+      if (fileBaselineInput.files && fileBaselineInput.files[0]) {
+        loadSingleFileIntoSlot(fileBaselineInput.files[0], 'before');
+        fileBaselineInput.value = '';
+      }
+    });
+  }
+
+  if (fileCandidateInput) {
+    fileCandidateInput.addEventListener('change', () => {
+      if (fileCandidateInput.files && fileCandidateInput.files[0]) {
+        loadSingleFileIntoSlot(fileCandidateInput.files[0], 'after');
+        fileCandidateInput.value = '';
+      }
+    });
+  }
+
+  if (fileMockInput) {
+    fileMockInput.addEventListener('change', () => {
+      if (fileMockInput.files && fileMockInput.files[0]) {
+        loadSingleFileIntoSlot(fileMockInput.files[0], 'mockJson');
+        fileMockInput.value = '';
+      }
+    });
+  }
+
   sampleBtn.addEventListener('click', () => {
+    loadedNames = { before: null, after: null, mockJson: null };
     const firstPresetId = spec.presets && spec.presets[0] ? spec.presets[0].id : null;
     applyInputData(spec.sample, firstPresetId);
     execute();
@@ -833,34 +1251,45 @@
 
   clearBtn.addEventListener('click', () => {
     activePresetId = null;
+    loadedNames = { before: null, after: null, mockJson: null };
     syncPresetChips();
     fields.querySelectorAll('[data-key]').forEach((ctrl) => {
       if (ctrl.type === 'checkbox') ctrl.checked = false;
       else ctrl.value = '';
       updatePaneBadge(ctrl.dataset.key, '');
     });
-    renderEmptyState('Cleared.', 'Paste Consumer and Provider JSON contracts or select a scenario preset.');
+    setMockDrawerState(false);
+    renderEmptyState('Cleared.', 'Paste or drop Consumer/Provider JSON, OpenAPI 3.0/3.1 YAML, or a test mock fixture.');
     setStatus('Cleared input fields.', 'neutral');
   });
 
   if (formatBtn) {
     formatBtn.addEventListener('click', () => {
-      const keys = ['before', 'after'];
+      const keys = ['before', 'after', 'mockJson'];
       let formatted = 0;
+      let yamlSkipped = 0;
       let errPane = null;
       keys.forEach((k) => {
         const area = fields.querySelector('[data-key="' + k + '"]');
         if (!area || !area.value.trim()) return;
+        const trimmed = area.value.trim();
+        if (k !== 'mockJson' && trimmed[0] !== '{' && trimmed[0] !== '[') {
+          yamlSkipped++;
+          return;
+        }
         try {
-          area.value = JSON.stringify(JSON.parse(area.value), null, 2);
+          area.value = JSON.stringify(JSON.parse(trimmed), null, 2);
           updatePaneBadge(k, area.value);
           formatted++;
         } catch (err) {
-          errPane = (k === 'before' ? 'Consumer' : 'Provider') + ' JSON: ' + err.message;
+          const label = k === 'before' ? 'Baseline/Consumer' : k === 'after' ? 'Candidate/Provider' : 'Mock Fixture';
+          errPane = label + ' JSON: ' + err.message;
         }
       });
       if (errPane) setStatus('Cannot format — ' + errPane, 'bad');
-      else if (formatted) setStatus('Formatted ' + formatted + ' JSON contract pane(s).', 'good');
+      else if (formatted && yamlSkipped) setStatus('Formatted ' + formatted + ' JSON pane(s); preserved ' + yamlSkipped + ' YAML pane(s).', 'good');
+      else if (formatted) setStatus('Formatted ' + formatted + ' JSON pane(s).', 'good');
+      else if (yamlSkipped) setStatus('YAML panes preserved as-is (Format JSON applies to JSON panes).', 'neutral');
       else setStatus('Nothing to format — paste JSON first.', 'neutral');
     });
   }
